@@ -88,6 +88,8 @@ void TranslationModel::loadBackend(size_t idx) {
     });
 
     scorerEnsemble = createScorers(options_, container);
+    // The items own copies of the model data now; free the model bytes before the parameters are allocated.
+    memory_.models.clear();
   } else {
     // load npz format models, or a mixture of binary/npz formats
     scorerEnsemble = createScorers(options_);
