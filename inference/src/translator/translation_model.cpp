@@ -63,7 +63,7 @@ void TranslationModel::loadBackend(size_t idx) {
   graph->setDefaultElementType(typeFromString(prec[0]));
   graph->setDevice(device_);
   graph->getBackend()->configureDevice(options_);
-  graph->reserveWorkspaceMB(5);
+  graph->reserveWorkspaceMB(options_->get<size_t>("workspace"));
 
   // if memory_.models is populated, then all models were of binary format
   if (memory_.models.size() >= 1) {
