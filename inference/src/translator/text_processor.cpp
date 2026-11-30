@@ -168,7 +168,18 @@ void TextProcessor::process(std::string&& input, AnnotatedText& source, Segments
 
     // Segment the UTF-16 input with the Intl.Segmenter.
     const segmenter = Module.getOrCreateSentenceSegmenter(lang);
-    const sentencesUTF16 = Array.from(segmenter.segment(inputUTF16));
+    // Do not break right after a no-break space (U+00A0): callers use it to join an abbreviation to the next word.
+    const noBreakSpace = String.fromCharCode(160);
+    const sentencesUTF16 = [];
+    const rawSegments = Array.from(segmenter.segment(inputUTF16));
+    for (let i = 0; i < rawSegments.length; i++) {
+      const last = sentencesUTF16.length - 1;
+      if (last >= 0 && sentencesUTF16[last].segment.endsWith(noBreakSpace)) {
+        sentencesUTF16[last] = { segment: sentencesUTF16[last].segment + rawSegments[i].segment };
+      } else {
+        sentencesUTF16.push({ segment: rawSegments[i].segment });
+      }
+    }
     const sentenceCount = sentencesUTF16.length;
 
     // Allocate enough space to mark the start and end UTF-8 byte indices for each sentence.
