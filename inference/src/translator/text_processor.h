@@ -58,7 +58,8 @@ class TextProcessor {
 #elif defined(WASM)
  public:
   /// Constructs a TextProcessor object from the given vocabs.
-  TextProcessor(const Vocabs &vocabs): vocabs_(vocabs) {}
+  TextProcessor(Ptr<Options> options, const Vocabs &vocabs)
+      : vocabs_(vocabs), maxLengthBreak_(options->get<size_t>("max-length-break")) {}
 
   /// Registers the source language that the text processor will use for sentence segmentation.
   void registerSourceLanguage(const std::string& language) {
