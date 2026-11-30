@@ -24,7 +24,7 @@ TranslationModel::TranslationModel(const Config &options, MemoryBundle &&memory 
 #if !defined(WASM)
       textProcessor_(options, vocabs_, std::move(memory_.ssplitPrefixFile)),
 #elif defined(WASM)
-      textProcessor_(vocabs_),
+      textProcessor_(options, vocabs_),
 #endif // defined(WASM)
       batchingPool_(options),
       qualityEstimator_(createQualityEstimator(getQualityEstimatorModel(memory, options))) {
