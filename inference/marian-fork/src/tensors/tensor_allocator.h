@@ -16,7 +16,7 @@ private:
 #if defined(WASM)
   // Drastically reduce the size of allocation leaps as Wasm is a heavily memory
   // constrained environment.
-  const size_t GROW = MBYTE;
+  const size_t GROW = 8 * MBYTE;
 #else
   const size_t GROW = CHUNK * MBYTE;
 #endif
