@@ -183,7 +183,19 @@ Ptr<NodeInitializer> fromWord2vec(const std::string& file,
   });
 }
 
+static void dequantizeInt8Wemb(const io::Item& item, Tensor tensor) {
+  ABORT_IF(tensor->type() != Type::float32, "Deferred Wemb needs a float32 tensor");
+  const size_t n = item.shape.elements();
+  const int8_t* in = reinterpret_cast<const int8_t*>(item.bytes->data());
+  float quantMult = *reinterpret_cast<const float*>(in + n);
+  float* out = tensor->data<float>();
+  for(size_t i = 0; i < n; i++)
+    out[i] = in[i] * (1 / quantMult);
+}
+
 Ptr<NodeInitializer> fromItem(const io::Item& item) {
+  if(item.deferredInt8Wemb)
+    return fromLambda([item](Tensor tensor) { dequantizeInt8Wemb(item, tensor); }, Type::float32);
   if(item.mapped) {
     return fromLambda([item](Tensor tensor) {
       // @TODO: implement other types, for now croak loudly.

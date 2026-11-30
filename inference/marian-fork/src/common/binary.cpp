@@ -92,10 +92,9 @@ void loadItems(const void* current, std::vector<io::Item>& items, bool mapped) {
       if(items[i].name.find("Wemb") != std::string::npos) {  // Since Wemb need to be dequantised,
                                                              // we have a special case for them
         items[i].type = Type::float32;
-        resize(items[i].shape.elements()
-               * sizeof(float));  // We should have an extra float at the back but that requires a
-                                  // different format, due to allocator work
-        cpu::integer::unquantizeWemb<Type::int8>(items[i], ptr);
+        items[i].deferredInt8Wemb = true;  // dequantized by inits::fromItem into the parameter tensor
+        resize(headers[i].dataLength);
+        std::copy(ptr, ptr + headers[i].dataLength, items[i].bytes->begin());
       } else {
         resize(headers[i].dataLength);
         cpu::integer::prepareAndTransposeB<Type::int8>(items[i], ptr);
