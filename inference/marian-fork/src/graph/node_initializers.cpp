@@ -4,6 +4,7 @@
 
 #include <stdint.h>
 #include <algorithm>
+#include <cstring>
 #include <iterator>
 #include <random>
 
@@ -183,7 +184,23 @@ Ptr<NodeInitializer> fromWord2vec(const std::string& file,
   });
 }
 
+// Dequantizes an item whose `deferredInt8Wemb` is set. Its bytes are the n quantized int8 values
+// followed by the float quantization multiplier, as io::binary::loadItems() found them in the file.
+// This is the same formula as cpu::integer::unquantizeWemb(). The tensor is float32 because
+// fromItem() creates the initializer with Type::float32 as its intermediate type.
+static void dequantizeInt8Wemb(const io::Item& item, Tensor tensor) {
+  const size_t n = item.shape.elements();
+  const int8_t* in = reinterpret_cast<const int8_t*>(item.bytes->data());
+  float quantMult;
+  std::memcpy(&quantMult, in + n, sizeof(quantMult));
+  float* out = tensor->data<float>();
+  for(size_t i = 0; i < n; i++)
+    out[i] = in[i] * (1 / quantMult);
+}
+
 Ptr<NodeInitializer> fromItem(const io::Item& item) {
+  if(item.deferredInt8Wemb)
+    return fromLambda([item](Tensor tensor) { dequantizeInt8Wemb(item, tensor); }, Type::float32);
   if(item.mapped) {
     return fromLambda([item](Tensor tensor) {
       // @TODO: implement other types, for now croak loudly.

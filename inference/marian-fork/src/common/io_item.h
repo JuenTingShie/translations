@@ -16,6 +16,10 @@ struct Item {
   std::string name;
   Shape shape;
   Type type{Type::float32};
+  // Set when `bytes` still hold the quantized int8 values of an intgemm8 embedding followed by
+  // its float quantMult, although `type` is already float32. inits::fromItem() dequantizes them
+  // into the float32 parameter tensor.
+  bool deferredInt8Wemb{false};
 
   // Default constructor
   Item() : bytes(std::make_shared<std::vector<char>>()) {}
@@ -27,7 +31,8 @@ struct Item {
         mapped(other.mapped),
         name(other.name),
         shape(other.shape),
-        type(other.type) {}
+        type(other.type),
+        deferredInt8Wemb(other.deferredInt8Wemb) {}
 
   // Copy assignment operator
   Item& operator=(const Item& other) {
@@ -38,6 +43,7 @@ struct Item {
       name = other.name;
       shape = other.shape;
       type = other.type;
+      deferredInt8Wemb = other.deferredInt8Wemb;
     }
     return *this;
   }
@@ -49,7 +55,8 @@ struct Item {
         mapped(other.mapped),
         name(std::move(other.name)),
         shape(std::move(other.shape)),
-        type(other.type) {
+        type(other.type),
+        deferredInt8Wemb(other.deferredInt8Wemb) {
     other.ptr = nullptr;
     other.mapped = false;
   }
@@ -63,6 +70,7 @@ struct Item {
       name = std::move(other.name);
       shape = std::move(other.shape);
       type = other.type;
+      deferredInt8Wemb = other.deferredInt8Wemb;
 
       other.ptr = nullptr;
       other.mapped = false;
