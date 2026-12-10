@@ -1,65 +1,43 @@
 name: build refs
 
-# Builds the wasm engine of several commits of this repository, and for some of them the native
-# engine with its unit tests (what upstream's pull request tasks run).
+# Runs what upstream's pull request tasks run on inference/: the native build with its unit
+# tests, and the wasm build with its JS tests (inference/scripts/test-wasm.py).
 on:
   push:
     branches: [ab/tensor-allocator-grow]
 
 jobs:
-  wasm:
+  wasm-tests:
     runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
       matrix:
         include:
           - { name: base, ref: 69c16b73f5e907466799d79e14b8df2241479c41 }
-          - { name: free, ref: 3ea1dd0a1d4c2a68238b26064766c20f334acceb }
-          - { name: free-wemb, ref: d45d274ae72d8f56446ff074fa9f24a14e5f92aa }
-          - { name: free-wemb-workspace, ref: f338a7caa6ace8f10f63567bf654a0b3089c263f }
-          - { name: maxlen, ref: 1c7396856806e90d0677794cf9951edd55e5d13c }
+          - { name: memory, ref: b053a56dee19fae8f83c4a971727059be0e2671c }
+          - { name: max-length-break, ref: bf81090675f25e7e5a8da6ce8659a525bf8794a1 }
+          - { name: max-length-break-test-on-base, ref: b8fefe57a832a5162f94a6a9a7a01687367c40ba }
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ matrix.ref }}
           fetch-depth: 0
 
-      - name: Fetch inference submodules
-        run: git submodule update --init --recursive inference
-
-      - name: Install emsdk 3.1.8
-        working-directory: inference/3rd_party/emsdk
-        run: |
-          ./emsdk install 3.1.8
-          ./emsdk activate 3.1.8
-
-      - name: Build
-        run: |
-          source inference/3rd_party/emsdk/emsdk_env.sh
-          mkdir inference/build-wasm
-          cd inference/build-wasm
-          emcmake cmake -DCOMPILE_WASM=on -DWORMHOLE=off ..
-          emmake make -j"$(nproc)"
-
-      - name: Report
-        run: |
-          git rev-parse HEAD 'HEAD^{tree}'
-          ls -l inference/build-wasm/bergamot-translator.js inference/build-wasm/bergamot-translator.wasm
-          sha256sum inference/build-wasm/bergamot-translator.js inference/build-wasm/bergamot-translator.wasm
-
-      - uses: actions/upload-artifact@v4
+      - uses: actions/setup-node@v4
         with:
-          name: wasm-${{ matrix.name }}
-          path: |
-            inference/build-wasm/bergamot-translator.js
-            inference/build-wasm/bergamot-translator.wasm
+          node-version: 23
+
+      - name: Run test-wasm.py
+        env:
+          ALLOW_RUN_ON_HOST: "1"
+        run: python3 inference/scripts/test-wasm.py
 
   native:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d45d274ae72d8f56446ff074fa9f24a14e5f92aa
+          ref: b053a56dee19fae8f83c4a971727059be0e2671c
           fetch-depth: 0
 
       - name: Fetch inference submodules
