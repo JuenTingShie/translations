@@ -1,28 +1,27 @@
-name: build a ref
+name: build refs
 
-# Builds the wasm engine of any commit of this repository, and optionally the native
+# Builds the wasm engine of several commits of this repository, and for some of them the native
 # engine with its unit tests (what upstream's pull request tasks run).
 on:
-  workflow_dispatch:
-    inputs:
-      ref:
-        description: Branch, tag or commit to build
-        required: true
-      name:
-        description: Name of the artifact
-        required: true
-      native:
-        description: Also build the native engine and run its unit tests
-        type: boolean
-        default: false
+  push:
+    branches: [ab/tensor-allocator-grow]
 
 jobs:
   wasm:
     runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: base, ref: 69c16b73f5e907466799d79e14b8df2241479c41 }
+          - { name: free, ref: 3ea1dd0a1d4c2a68238b26064766c20f334acceb }
+          - { name: free-wemb, ref: d45d274ae72d8f56446ff074fa9f24a14e5f92aa }
+          - { name: free-wemb-workspace, ref: f338a7caa6ace8f10f63567bf654a0b3089c263f }
+          - { name: maxlen, ref: 1c7396856806e90d0677794cf9951edd55e5d13c }
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ matrix.ref }}
           fetch-depth: 0
 
       - name: Fetch inference submodules
@@ -50,18 +49,17 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: wasm-${{ inputs.name }}
+          name: wasm-${{ matrix.name }}
           path: |
             inference/build-wasm/bergamot-translator.js
             inference/build-wasm/bergamot-translator.wasm
 
   native:
-    if: ${{ inputs.native }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref }}
+          ref: d45d274ae72d8f56446ff074fa9f24a14e5f92aa
           fetch-depth: 0
 
       - name: Fetch inference submodules
