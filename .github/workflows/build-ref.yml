@@ -1,0 +1,81 @@
+name: build a ref
+
+# Builds the wasm engine of any commit of this repository, and optionally the native
+# engine with its unit tests (what upstream's pull request tasks run).
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build
+        required: true
+      name:
+        description: Name of the artifact
+        required: true
+      native:
+        description: Also build the native engine and run its unit tests
+        type: boolean
+        default: false
+
+jobs:
+  wasm:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - name: Fetch inference submodules
+        run: git submodule update --init --recursive inference
+
+      - name: Install emsdk 3.1.8
+        working-directory: inference/3rd_party/emsdk
+        run: |
+          ./emsdk install 3.1.8
+          ./emsdk activate 3.1.8
+
+      - name: Build
+        run: |
+          source inference/3rd_party/emsdk/emsdk_env.sh
+          mkdir inference/build-wasm
+          cd inference/build-wasm
+          emcmake cmake -DCOMPILE_WASM=on -DWORMHOLE=off ..
+          emmake make -j"$(nproc)"
+
+      - name: Report
+        run: |
+          git rev-parse HEAD 'HEAD^{tree}'
+          ls -l inference/build-wasm/bergamot-translator.js inference/build-wasm/bergamot-translator.wasm
+          sha256sum inference/build-wasm/bergamot-translator.js inference/build-wasm/bergamot-translator.wasm
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasm-${{ inputs.name }}
+          path: |
+            inference/build-wasm/bergamot-translator.js
+            inference/build-wasm/bergamot-translator.wasm
+
+  native:
+    if: ${{ inputs.native }}
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - name: Fetch inference submodules
+        run: git submodule update --init --recursive inference
+
+      # The packages of taskcluster/docker/inference/Dockerfile
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential gcc g++ make cmake libboost-dev libboost-all-dev \
+            libpcre2-dev zstd tar libxml2 libhunspell-dev bc autoconf automake autopoint libtool
+
+      - name: Build with the tests
+        run: ALLOW_RUN_ON_HOST=1 python3 inference/scripts/build.py --test
+
+      - name: Run the unit tests
+        run: IS_DOCKER=1 bash inference/scripts/unit-tests.sh
