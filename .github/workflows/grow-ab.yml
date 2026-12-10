@@ -1,0 +1,56 @@
+name: wasm GROW A/B
+
+# Builds the wasm engine twice, differing only in the tensor allocator's growth step,
+# so the two builds can be compared for memory and speed.
+on:
+  push:
+    branches: [ab/tensor-allocator-grow]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        grow: [1, 8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Only inference/ is built; the repository's other submodules are not needed.
+      - name: Fetch inference submodules
+        run: git submodule update --init --recursive inference
+
+      - name: Set the allocator growth step to ${{ matrix.grow }} MiB
+        run: |
+          sed -i 's/const size_t GROW = [0-9][0-9]* \* MBYTE;/const size_t GROW = ${{ matrix.grow }} * MBYTE;/' inference/marian-fork/src/tensors/tensor_allocator.h
+          grep -n 'GROW =' inference/marian-fork/src/tensors/tensor_allocator.h
+
+      - name: Install emsdk 3.1.8
+        working-directory: inference/3rd_party/emsdk
+        run: |
+          ./emsdk install 3.1.8
+          ./emsdk activate 3.1.8
+
+      - name: Build
+        run: |
+          source inference/3rd_party/emsdk/emsdk_env.sh
+          mkdir inference/build-wasm
+          cd inference/build-wasm
+          emcmake cmake -DCOMPILE_WASM=on -DWORMHOLE=off ..
+          emmake make -j"$(nproc)"
+
+      - name: Report
+        working-directory: inference/build-wasm
+        run: |
+          ls -l bergamot-translator.js bergamot-translator.wasm
+          sha256sum bergamot-translator.js bergamot-translator.wasm
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasm-grow-${{ matrix.grow }}
+          path: |
+            inference/build-wasm/bergamot-translator.js
+            inference/build-wasm/bergamot-translator.wasm
