@@ -88,6 +88,14 @@ void TranslationModel::loadBackend(size_t idx) {
     });
 
     scorerEnsemble = createScorers(options_, container);
+
+    // createScorers() copied the items out of the model memory (io::loadItems() disables memory
+    // mapping), so the model bytes in the MemoryBundle are not needed any more. Free them before the
+    // graph allocates the parameters instead of after, which lowers the peak memory in the browser.
+    // Other replicas still build their backend from the same bytes, so only do this with one replica.
+    if (backend_.size() == 1) {
+      memory_.models.clear();
+    }
   } else {
     // load npz format models, or a mixture of binary/npz formats
     scorerEnsemble = createScorers(options_);
@@ -111,10 +119,6 @@ void TranslationModel::loadBackend(size_t idx) {
   for (auto scorer : scorerEnsemble) {
     scorer->clearItems();
   }
-
-  // Similarly to the scorers, there is an extra copy of the model in the MemoryBundle. Since
-  // the ExpressionGraph is loaded, it is relatively safe to clear this memory.
-  memory_.models.clear();
 }
 
 // Make request process is shared between Async and Blocking workflow of translating.
